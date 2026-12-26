@@ -3,6 +3,7 @@
  * Usage: node src/seed-admin.js admin@example.com "Admin Name" "StrongPassword123"
  */
 require('dotenv/config');
+require('./config/db'); // applies the public-DNS fix before resolving the Atlas hostname
 const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 const { UserSchema } = require('./users/user.schema');

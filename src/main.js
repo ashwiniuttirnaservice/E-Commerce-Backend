@@ -1,4 +1,5 @@
 require("dotenv/config");
+require("./config/db"); // applies the public-DNS fix before anything else resolves a hostname
 require("reflect-metadata");
 const { NestFactory } = require("@nestjs/core");
 const cookieParser = require("cookie-parser");
