@@ -1,0 +1,23 @@
+require('dotenv/config');
+require('reflect-metadata');
+const { NestFactory } = require('@nestjs/core');
+const cookieParser = require('cookie-parser');
+const { AppModule } = require('./app.module');
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule);
+
+  app.use(cookieParser());
+  app.setGlobalPrefix('api');
+  app.enableCors({
+    origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+    credentials: true,
+  });
+
+  const port = process.env.PORT || 4000;
+  await app.listen(port);
+  // eslint-disable-next-line no-console
+  console.log(`API listening on http://localhost:${port}/api`);
+}
+
+bootstrap();
