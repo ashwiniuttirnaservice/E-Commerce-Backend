@@ -24,7 +24,7 @@ class UploadsController {
   @Post('image')
   @UseInterceptors(FileInterceptor('file'))
   upload(@UploadedFile() file, @Query('folder') folder) {
-    return this.uploadsService.save(file, folder || 'products');
+    return this.uploadsService.save(file, folder || 'e-commerce/products');
   }
 }
 

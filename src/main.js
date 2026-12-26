@@ -1,16 +1,16 @@
-require('dotenv/config');
-require('reflect-metadata');
-const { NestFactory } = require('@nestjs/core');
-const cookieParser = require('cookie-parser');
-const { AppModule } = require('./app.module');
+require("dotenv/config");
+require("reflect-metadata");
+const { NestFactory } = require("@nestjs/core");
+const cookieParser = require("cookie-parser");
+const { AppModule } = require("./app.module");
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   app.use(cookieParser());
-  app.setGlobalPrefix('api');
+  app.setGlobalPrefix("api");
   app.enableCors({
-    origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+    origin: process.env.CORS_ORIGIN || "http://localhost:3001",
     credentials: true,
   });
 

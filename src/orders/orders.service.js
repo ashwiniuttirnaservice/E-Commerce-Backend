@@ -35,9 +35,8 @@ class OrdersService {
     if (!cart.items.length) {
       throw new BadRequestException('Cart is empty');
     }
-    if (paymentMethod !== 'cod') {
-      // Online payments are stubbed until docs/PAYMENTS.md is completed.
-      throw new BadRequestException('Only Cash on Delivery is available right now');
+    if (!['cod', 'online'].includes(paymentMethod)) {
+      throw new BadRequestException('Invalid payment method');
     }
 
     const address = await this.addressesService.findOwned(userId, addressId);
@@ -80,7 +79,7 @@ class OrdersService {
       deliveryFee: DELIVERY_FEE,
       total,
       couponCode: coupon ? coupon.code : undefined,
-      paymentMethod: 'cod',
+      paymentMethod,
       paymentStatus: 'pending',
       orderStatus: 'pending',
     });
@@ -91,7 +90,9 @@ class OrdersService {
     if (coupon) {
       await this.couponsService.markUsed(coupon._id);
     }
-    await this.paymentsService.recordCodPayment(order._id, total);
+    if (paymentMethod === 'cod') {
+      await this.paymentsService.recordCodPayment(order._id, total);
+    }
 
     cart.items = [];
     await cart.save();
@@ -116,6 +117,21 @@ class OrdersService {
   async findByIdForAdmin(id) {
     const order = await this.orderModel.findById(id);
     if (!order) throw new NotFoundException('Order not found');
+    return order;
+  }
+
+  /** Called by PaymentsController once an ATOM callback has been signature-verified. */
+  async markPaymentResult(orderId, success) {
+    const order = await this.orderModel.findById(orderId);
+    if (!order) throw new NotFoundException('Order not found');
+
+    if (success) {
+      order.paymentStatus = 'paid';
+      if (order.orderStatus === 'pending') order.orderStatus = 'confirmed';
+    } else {
+      order.paymentStatus = 'failed';
+    }
+    await order.save();
     return order;
   }
 
