@@ -14,6 +14,7 @@ const { PaymentsModule } = require('./payments/payments.module');
 const { CouponsModule } = require('./coupons/coupons.module');
 const { UploadsModule } = require('./uploads/uploads.module');
 const { ReviewsModule } = require('./reviews/reviews.module');
+const { ContactModule } = require('./contact/contact.module');
 const { AdminModule } = require('./admin/admin.module');
 
 @Module({
@@ -34,6 +35,7 @@ const { AdminModule } = require('./admin/admin.module');
     CouponsModule,
     UploadsModule,
     ReviewsModule,
+    ContactModule,
     AdminModule,
   ],
 })
