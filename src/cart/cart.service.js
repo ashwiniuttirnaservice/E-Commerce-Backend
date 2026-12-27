@@ -15,11 +15,14 @@ class CartService {
       cart = await this.cartModel.create({ userId, items: [] });
     }
     return cart;
-  }
+  } 
 
   async addItem(userId, { productId, variantSku, quantity = 1 }) {
     const product = await this.productsService.findById(productId);
-    if (product.stock < quantity) {
+    if (product.status !== 'published') {
+      throw new BadRequestException('This product is no longer available');
+    }
+    if (this.productsService.availableStock(product, variantSku) < quantity) {
       throw new BadRequestException('Not enough stock for this product');
     }
 
@@ -70,12 +73,19 @@ class CartService {
   }
 
   async withTotals(cart) {
-    const products = await Promise.all(
-      cart.items.map((item) => this.productsService.findById(item.productId)),
+    const products = await this.productsService.findPublishedByIds(
+      cart.items.map((item) => item.productId),
     );
 
-    const lines = cart.items.map((item, index) => {
-      const product = products[index];
+    // Products deleted or unpublished by the admin drop out of the cart.
+    const available = cart.items.filter((item) => products.has(item.productId.toString()));
+    if (available.length !== cart.items.length) {
+      cart.items = available;
+      await cart.save();
+    }
+
+    const lines = cart.items.map((item) => {
+      const product = products.get(item.productId.toString());
       const variant = (product.variants || []).find((v) => v.sku === item.variantSku);
       const unitPrice = (variant && variant.priceOverride) || product.salePrice || product.price;
       return {

@@ -4,9 +4,17 @@ const VariantSchema = new Schema(
   {
     size: String,
     color: String,
-    sku: String,
-    stock: { type: Number, default: 0 },
-    priceOverride: Number,
+    sku: { type: String, required: true, trim: true },
+    stock: { type: Number, default: 0, min: 0 },
+    priceOverride: { type: Number, min: 0 },
+  },
+  { _id: false },
+);
+
+const SpecificationSchema = new Schema(
+  {
+    label: { type: String, required: true, trim: true },
+    value: { type: String, required: true, trim: true },
   },
   { _id: false },
 );
@@ -16,6 +24,8 @@ const ProductSchema = new Schema(
     name: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
     description: { type: String },
+    highlights: [{ type: String, trim: true }],
+    specifications: [SpecificationSchema],
     categoryId: { type: Schema.Types.ObjectId, ref: 'Category', required: true, index: true },
     brand: { type: String, trim: true },
     images: [{ type: String }],

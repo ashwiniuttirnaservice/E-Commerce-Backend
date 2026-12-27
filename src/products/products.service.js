@@ -1,5 +1,53 @@
-const { Injectable, NotFoundException } = require('@nestjs/common');
+const { Injectable, BadRequestException, NotFoundException } = require('@nestjs/common');
 const { InjectModel } = require('@nestjs/mongoose');
+
+const EDITABLE_FIELDS = [
+  'name',
+  'slug',
+  'description',
+  'highlights',
+  'specifications',
+  'categoryId',
+  'brand',
+  'images',
+  'price',
+  'salePrice',
+  'sku',
+  'stock',
+  'variants',
+  'status',
+];
+
+const slugify = (text) =>
+  String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+/** Copies admin input onto a product and checks the rules the schema can't express. */
+function applyProductData(product, data = {}) {
+  for (const field of EDITABLE_FIELDS) {
+    // null clears an optional field, e.g. ending a sale.
+    if (data[field] !== undefined) product.set(field, data[field] === null ? undefined : data[field]);
+  }
+
+  if (data.slug !== undefined || !product.slug) {
+    product.slug = slugify(data.slug) || slugify(product.name);
+  }
+
+  if (product.salePrice != null && product.salePrice >= product.price) {
+    throw new BadRequestException('Sale price must be lower than the price');
+  }
+
+  if (product.variants.length) {
+    const skus = product.variants.map((v) => v.sku);
+    if (new Set(skus).size !== skus.length) {
+      throw new BadRequestException('Each option needs its own SKU');
+    }
+    // Options hold the real stock; the product total is always their sum.
+    product.stock = product.variants.reduce((sum, v) => sum + (v.stock || 0), 0);
+  }
+}
 
 @Injectable()
 class ProductsService {
@@ -61,13 +109,28 @@ class ProductsService {
   }
 
   create(data) {
-    return this.productModel.create(data);
+    const product = new this.productModel();
+    applyProductData(product, data);
+    return product.save();
   }
 
   async update(id, data) {
-    const product = await this.productModel.findByIdAndUpdate(id, data, { new: true });
-    if (!product) throw new NotFoundException('Product not found');
-    return product;
+    const product = await this.findById(id);
+    applyProductData(product, data);
+    return product.save();
+  }
+
+  /** Published products among the given ids, as a Map keyed by id string. */
+  async findPublishedByIds(ids) {
+    const products = await this.productModel.find({ _id: { $in: ids }, status: 'published' });
+    return new Map(products.map((p) => [p._id.toString(), p]));
+  }
+
+  /** Units a customer can buy, for one option when the product has options. */
+  availableStock(product, variantSku) {
+    if (!product.variants.length) return product.stock;
+    const variant = product.variants.find((v) => v.sku === variantSku);
+    return variant ? Math.min(variant.stock, product.stock) : 0;
   }
 
   async remove(id) {
@@ -76,11 +139,13 @@ class ProductsService {
     return { success: true };
   }
 
-  async adjustStock(id, delta) {
+  async adjustStock(id, delta, variantSku) {
     const product = await this.productModel.findByIdAndUpdate(
       id,
-      { $inc: { stock: delta } },
-      { new: true },
+      variantSku
+        ? { $inc: { stock: delta, 'variants.$[option].stock': delta } }
+        : { $inc: { stock: delta } },
+      variantSku ? { new: true, arrayFilters: [{ 'option.sku': variantSku }] } : { new: true },
     );
     if (!product) throw new NotFoundException('Product not found');
     return product;
