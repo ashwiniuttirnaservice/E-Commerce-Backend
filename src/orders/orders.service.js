@@ -41,10 +41,19 @@ class OrdersService {
 
     const address = await this.addressesService.findOwned(userId, addressId);
 
+    const products = await this.productsService.findPublishedByIds(
+      cart.items.map((item) => item.productId),
+    );
+
     const items = [];
     for (const cartItem of cart.items) {
-      const product = await this.productsService.findById(cartItem.productId);
-      if (product.stock < cartItem.quantity) {
+      const product = products.get(cartItem.productId.toString());
+      if (!product) {
+        throw new BadRequestException(
+          'An item in your cart is no longer available. Please review your cart and try again.',
+        );
+      }
+      if (this.productsService.availableStock(product, cartItem.variantSku) < cartItem.quantity) {
         throw new BadRequestException(`"${product.name}" does not have enough stock`);
       }
       const variant = (product.variants || []).find((v) => v.sku === cartItem.variantSku);
@@ -85,7 +94,7 @@ class OrdersService {
     });
 
     for (const item of items) {
-      await this.productsService.adjustStock(item.productId, -item.quantity);
+      await this.productsService.adjustStock(item.productId, -item.quantity, item.variantSku);
     }
     if (coupon) {
       await this.couponsService.markUsed(coupon._id);
@@ -152,7 +161,7 @@ class OrdersService {
     await order.save();
 
     for (const item of order.items) {
-      await this.productsService.adjustStock(item.productId, item.quantity);
+      await this.productsService.adjustStock(item.productId, item.quantity, item.variantSku);
     }
 
     return order;
