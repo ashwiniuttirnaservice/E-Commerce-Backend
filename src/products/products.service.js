@@ -152,6 +152,33 @@ class ProductsService {
     return product;
   }
 
+  /**
+   * Takes stock for an order. The check and the deduction are one atomic
+   * update, so two customers can never both get the last unit.
+   * Returns false when there is not enough stock.
+   */
+  async reserveStock(id, quantity, variantSku) {
+    const enough = { $gte: quantity };
+    const result = variantSku
+      ? await this.productModel.updateOne(
+          { _id: id, stock: enough, variants: { $elemMatch: { sku: variantSku, stock: enough } } },
+          { $inc: { stock: -quantity, 'variants.$.stock': -quantity } },
+        )
+      : await this.productModel.updateOne({ _id: id, stock: enough }, { $inc: { stock: -quantity } });
+    return result.modifiedCount === 1;
+  }
+
+  /** Puts reserved stock back. Returns false if the product or option no longer exists. */
+  async releaseStock(id, quantity, variantSku) {
+    const result = variantSku
+      ? await this.productModel.updateOne(
+          { _id: id, variants: { $elemMatch: { sku: variantSku } } },
+          { $inc: { stock: quantity, 'variants.$.stock': quantity } },
+        )
+      : await this.productModel.updateOne({ _id: id }, { $inc: { stock: quantity } });
+    return result.modifiedCount === 1;
+  }
+
   lowStock(threshold = 5) {
     return this.productModel.find({ stock: { $lte: threshold }, status: 'published' });
   }

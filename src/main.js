@@ -5,10 +5,12 @@ const { NestFactory } = require("@nestjs/core");
 const cookieParser = require("cookie-parser");
 const { AppModule } = require("./app.module");
 const { MongoExceptionFilter } = require("./common/mongo-exception.filter");
+const { trustProxySetting } = require("./config/rate-limit");
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
+  app.set("trust proxy", trustProxySetting());
   app.use(cookieParser());
   app.setGlobalPrefix("api");
   app.useGlobalFilters(new MongoExceptionFilter());

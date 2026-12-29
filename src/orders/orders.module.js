@@ -6,6 +6,7 @@ const { ProductsModule } = require('../products/products.module');
 const { CouponsModule } = require('../coupons/coupons.module');
 const { AddressesModule } = require('../addresses/addresses.module');
 const { OrdersService } = require('./orders.service');
+const { OrderExpiryService } = require('./order-expiry.service');
 const { OrdersController } = require('./orders.controller');
 
 @Module({
@@ -22,7 +23,7 @@ const { OrdersController } = require('./orders.controller');
     forwardRef(() => require('../payments/payments.module').PaymentsModule),
   ],
   controllers: [OrdersController],
-  providers: [OrdersService],
+  providers: [OrdersService, OrderExpiryService],
   exports: [OrdersService],
 })
 class OrdersModule {}

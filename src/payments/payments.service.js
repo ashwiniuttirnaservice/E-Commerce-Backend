@@ -9,6 +9,9 @@ const { encrypt, decrypt, verifyResponseSignature, signStatusCheckRequest } = re
  * for the end-to-end flow and docs/SETUP.md for configuring real merchant
  * keys. Cash on Delivery does not touch any of this.
  */
+const GATEWAY_TIMEOUT_MS = 15000;
+const MAX_ATTEMPTS_TO_CHECK = 10;
+
 @Injectable()
 class PaymentsService {
   constructor(@InjectModel('Payment') paymentModel) {
@@ -33,9 +36,10 @@ class PaymentsService {
   }
 
   /**
-   * Starts an ATOM payment for an order: creates/upserts a pending Payment
-   * record keyed by a fresh merchant transaction ID, then asks ATOM for a
-   * token the frontend checkout widget needs to open.
+   * Starts an ATOM payment for an order: asks ATOM for the token the
+   * frontend checkout widget needs, then records the attempt. Every attempt
+   * keeps its own Payment record, so a late result for an earlier attempt
+   * can still be matched to its order.
    */
   async createPaymentIntent(order, user) {
     const config = getAtomConfig();
@@ -72,7 +76,10 @@ class PaymentsService {
       response = await axios.post(
         config.authUrl,
         new URLSearchParams({ encData, merchId: config.merchId }).toString(),
-        { headers: { 'content-type': 'application/x-www-form-urlencoded' } },
+        {
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          timeout: GATEWAY_TIMEOUT_MS,
+        },
       );
     } catch (err) {
       console.error(`[payments] ATOM auth request failed for merchTxnId=${merchTxnId}:`, err.message);
@@ -95,23 +102,13 @@ class PaymentsService {
       throw new BadRequestException('Unable to start payment. Please try again later.');
     }
 
-    // A retried payment starts clean — clear any stale verification fields
-    // left over from a previous failed attempt on this order (passing
-    // `undefined` to $set would just be dropped, so these need $unset).
-    await this.paymentModel.findOneAndUpdate(
-      { orderId: order._id },
-      {
-        $set: {
-          orderId: order._id,
-          gateway: 'atom',
-          transactionId: merchTxnId,
-          amount: order.total,
-          status: 'pending',
-        },
-        $unset: { gatewayTransactionId: '', verifiedAt: '' },
-      },
-      { upsert: true },
-    );
+    await this.paymentModel.create({
+      orderId: order._id,
+      gateway: 'atom',
+      transactionId: merchTxnId,
+      amount: order.total,
+      status: 'pending',
+    });
 
     return {
       token: parsed.atomTokenId,
@@ -150,9 +147,9 @@ class PaymentsService {
     }
 
     // Idempotent: a duplicate/replayed callback must not re-process a settled payment.
-    if (payment.status === 'paid') {
+    if (['paid', 'refunded'].includes(payment.status)) {
       console.log(`[payments] verifyAtomResponse — merchTxnId=${merchTxnId} already marked paid, skipping re-processing`);
-      return { payment, alreadyProcessed: true };
+      return { payment, verified: true, success: true, alreadyProcessed: true };
     }
 
     if (!verifyResponseSignature(responseDetails)) {
@@ -163,21 +160,60 @@ class PaymentsService {
     }
 
     const statusCode = responseDetails.responseDetails.statusCode;
-    const isSuccess = statusCode === 'OTS0000' || statusCode === 'OTS0002';
+    const gatewaySuccess = statusCode === 'OTS0000' || statusCode === 'OTS0002';
+    const amountOk = coversAmount(responseDetails.payDetails.totalAmount, payment.amount);
+    if (gatewaySuccess && !amountOk) {
+      console.error(
+        `[payments] verifyAtomResponse — AMOUNT MISMATCH for merchTxnId=${merchTxnId} ` +
+          `expected=${payment.amount} received=${responseDetails.payDetails.totalAmount}`,
+      );
+    }
+    const isSuccess = gatewaySuccess && amountOk;
     console.log(`[payments] verifyAtomResponse — signature OK, merchTxnId=${merchTxnId} statusCode=${statusCode} isSuccess=${isSuccess}`);
 
     payment.status = isSuccess ? 'paid' : 'failed';
     payment.gatewayTransactionId = responseDetails.payDetails.atomTxnId;
     payment.verifiedAt = new Date();
     await payment.save();
+    if (isSuccess) await this.warnIfPaidTwice(payment.orderId);
 
     return { payment, verified: true, success: isSuccess };
   }
 
-  /** Manual re-check against ATOM — used for reconciliation if the return redirect never arrived. */
-  async checkTransactionStatus(merchTxnId) {
-    const payment = await this.paymentModel.findOne({ transactionId: merchTxnId });
-    if (!payment) throw new BadRequestException('Unknown transaction');
+  async warnIfPaidTwice(orderId) {
+    const paidCount = await this.paymentModel.countDocuments({ orderId, status: 'paid' });
+    if (paidCount > 1) {
+      console.error(`[payments] REFUND NEEDED — order ${orderId} was paid ${paidCount} times`);
+    }
+  }
+
+  /** True if a payment attempt for this order was started or updated after `date`. */
+  async hasAttemptSince(orderId, date) {
+    return !!(await this.paymentModel.exists({ orderId, updatedAt: { $gte: date } }));
+  }
+
+  /**
+   * Checks an order's payment attempts that never got a verified result.
+   * `unresolved` means ATOM could not be asked about at least one of them.
+   */
+  async reconcileAttempts(orderId) {
+    const attempts = await this.paymentModel
+      .find({ orderId, gateway: 'atom' })
+      .sort({ createdAt: -1 })
+      .limit(MAX_ATTEMPTS_TO_CHECK);
+    if (attempts.some((p) => p.status === 'paid')) return { paid: true, unresolved: false };
+
+    const open = attempts.filter((p) => p.status !== 'refunded' && !p.verifiedAt);
+    const results = await Promise.allSettled(open.map((p) => this.checkTransactionStatus(p)));
+    return {
+      paid: results.some((r) => r.status === 'fulfilled' && r.value.success),
+      unresolved: results.some((r) => r.status === 'rejected'),
+    };
+  }
+
+  /** Re-checks one attempt against ATOM — used when the return redirect never arrived. */
+  async checkTransactionStatus(payment) {
+    const merchTxnId = payment.transactionId;
     if (payment.status === 'paid') return { payment, success: true };
 
     const config = getAtomConfig();
@@ -202,6 +238,7 @@ class PaymentsService {
     try {
       result = await axios.get(config.statusUrl, {
         params: { merchId: config.merchId, encData },
+        timeout: GATEWAY_TIMEOUT_MS,
       });
     } catch (err) {
       throw new InternalServerErrorException('Unable to check payment status right now.');
@@ -210,17 +247,32 @@ class PaymentsService {
     const parsed = parseAuthResponse(result.data, true);
     if (!parsed) throw new InternalServerErrorException('Unable to check payment status right now.');
 
-    const latestStatusCode = parsed?.payInstrument?.[0]?.responseDetails?.statusCode;
-    const isSuccess = latestStatusCode === 'OTS0000' || latestStatusCode === 'OTS0002';
+    const latest = parsed?.payInstrument?.[0];
+    const latestStatusCode = latest?.responseDetails?.statusCode;
+    const receivedAmount = latest?.payDetails?.totalAmount;
+    // The amount is part of our signed request; also check it when ATOM echoes it back.
+    const amountOk = receivedAmount === undefined || coversAmount(receivedAmount, payment.amount);
+    const isSuccess = (latestStatusCode === 'OTS0000' || latestStatusCode === 'OTS0002') && amountOk;
 
     if (isSuccess && payment.status !== 'paid') {
       payment.status = 'paid';
+      payment.gatewayTransactionId = latest?.payDetails?.atomTxnId || payment.gatewayTransactionId;
       payment.verifiedAt = new Date();
       await payment.save();
+      await this.warnIfPaidTwice(payment.orderId);
     }
 
     return { payment, success: isSuccess };
   }
+}
+
+/**
+ * True when the gateway collected at least the expected amount. Compared in
+ * paise to avoid float errors. More than expected is allowed because ATOM's
+ * totalAmount can include a surcharge; a missing or invalid amount fails.
+ */
+function coversAmount(received, expected) {
+  return Math.round(Number(received) * 100) >= Math.round(Number(expected) * 100);
 }
 
 function formatTimestamp(date) {

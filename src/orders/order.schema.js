@@ -55,6 +55,8 @@ const OrderSchema = new Schema(
       ],
       default: 'pending',
     },
+    /** Set when the system cancels an unpaid online order, so a late payment can revive it. */
+    cancelReason: { type: String, enum: ['payment_timeout'] },
   },
   { timestamps: true },
 );
