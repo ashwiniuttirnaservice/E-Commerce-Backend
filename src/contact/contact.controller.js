@@ -1,4 +1,5 @@
-const { Controller, Post, Body, Inject } = require('@nestjs/common');
+const { Controller, Post, Body, Inject, UseGuards } = require('@nestjs/common');
+const { ThrottlerGuard } = require('@nestjs/throttler');
 const { ContactService } = require('./contact.service');
 
 @Controller('contact')
@@ -7,6 +8,7 @@ class ContactController {
     this.contactService = contactService;
   }
 
+  @UseGuards(ThrottlerGuard)
   @Post()
   create(@Body() body) {
     return this.contactService.create(body);

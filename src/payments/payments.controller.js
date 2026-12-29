@@ -44,6 +44,16 @@ class PaymentsController {
       throw new BadRequestException('This order has already been paid');
     }
 
+    if (order.orderStatus === 'cancelled') {
+      throw new BadRequestException('This order was cancelled. Please place a new order.');
+    }
+
+    // An earlier attempt may have succeeded without us hearing back; never charge twice.
+    const { paid } = await this.ordersService.reconcilePayment(order);
+    if (paid) {
+      throw new BadRequestException('This order has already been paid');
+    }
+
     const user = await this.usersService.findById(authUser.sub);
     try {
       const intent = await this.paymentsService.createPaymentIntent(order, user);
@@ -57,16 +67,33 @@ class PaymentsController {
 
   @UseGuards(JwtAuthGuard)
   @Get('online/:transactionId/status')
-  async status(@Param('transactionId') transactionId) {
+  async status(@CurrentUser() authUser, @Param('transactionId') transactionId) {
     console.log(`[payments] status check requested — txnId=${transactionId}`);
     try {
-      const result = await this.paymentsService.checkTransactionStatus(transactionId);
+      const payment = await this.paymentsService.findByTransactionId(transactionId);
+      if (!payment) throw new BadRequestException('Unknown transaction');
+      await this.ordersService.findOwned(authUser.sub, payment.orderId);
+
+      const result = await this.paymentsService.checkTransactionStatus(payment);
+      if (result.success) await this.ordersService.markPaymentResult(payment.orderId, true);
       console.log(`[payments] status check result — txnId=${transactionId} success=${result.success}`);
       return result;
     } catch (err) {
       console.error(`[payments] status check FAILED — txnId=${transactionId}:`, err.message, err.stack);
       throw err;
     }
+  }
+
+  /** Orders page calls this for unpaid online orders, in case ATOM's result never reached us. */
+  @UseGuards(JwtAuthGuard)
+  @Post('online/:orderId/reconcile')
+  async reconcile(@CurrentUser() authUser, @Param('orderId') orderId) {
+    const owned = await this.ordersService.findOwned(authUser.sub, orderId);
+    if (owned.paymentMethod !== 'online') {
+      throw new BadRequestException('This order is not set up for online payment');
+    }
+    const { order } = await this.ordersService.reconcilePayment(owned);
+    return { orderStatus: order.orderStatus, paymentStatus: order.paymentStatus };
   }
 
   /**

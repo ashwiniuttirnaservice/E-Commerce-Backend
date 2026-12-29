@@ -3,6 +3,7 @@ const { ConfigModule } = require('@nestjs/config');
 const { MongooseModule } = require('@nestjs/mongoose');
 const { ThrottlerModule } = require('@nestjs/throttler');
 
+const { throttlerOptions } = require('./config/rate-limit');
 const { AuthModule } = require('./auth/auth.module');
 const { UsersModule } = require('./users/users.module');
 const { AddressesModule } = require('./addresses/addresses.module');
@@ -21,7 +22,7 @@ const { AdminModule } = require('./admin/admin.module');
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }]),
+    ThrottlerModule.forRoot(throttlerOptions),
     MongooseModule.forRoot(
       process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/ecommerce',
     ),

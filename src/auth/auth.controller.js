@@ -1,4 +1,5 @@
-const { Controller, Post, Body, Res, HttpCode, BadRequestException, Inject } = require('@nestjs/common');
+const { Controller, Post, Body, Res, HttpCode, BadRequestException, Inject, UseGuards } = require('@nestjs/common');
+const { ThrottlerGuard } = require('@nestjs/throttler');
 const { AuthService } = require('./auth.service');
 
 const cookieOptions = () => ({
@@ -22,6 +23,7 @@ class AuthController {
     this.authService = authService;
   }
 
+  @UseGuards(ThrottlerGuard)
   @Post('register')
   async register(@Body() body, @Res({ passthrough: true }) res) {
     assertRequired(body, ['name', 'email', 'password']);
@@ -30,6 +32,7 @@ class AuthController {
     return { user };
   }
 
+  @UseGuards(ThrottlerGuard)
   @Post('login')
   @HttpCode(200)
   async login(@Body() body, @Res({ passthrough: true }) res) {

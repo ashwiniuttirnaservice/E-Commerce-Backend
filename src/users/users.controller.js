@@ -7,6 +7,7 @@ const {
   Inject,
   BadRequestException,
 } = require('@nestjs/common');
+const { ThrottlerGuard } = require('@nestjs/throttler');
 const { JwtAuthGuard } = require('../common/jwt-auth.guard');
 const { CurrentUser } = require('../common/current-user.decorator');
 const { UsersService } = require('./users.service');
@@ -31,7 +32,7 @@ class UsersController {
     return { id: updated._id, name: updated.name, phone: updated.phone };
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
   @Patch('me/password')
   async changePassword(@CurrentUser() user, @Body() body) {
     if (!body || !body.currentPassword || !body.newPassword) {
