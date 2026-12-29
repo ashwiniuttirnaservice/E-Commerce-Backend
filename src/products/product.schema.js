@@ -19,6 +19,15 @@ const SpecificationSchema = new Schema(
   { _id: false },
 );
 
+const ProductInfoSchema = new Schema(
+  {
+    id: { type: String, required: true, trim: true },
+    title: { type: String, required: true, trim: true },
+    text: { type: String, trim: true },
+  },
+  { _id: false },
+);
+
 const ProductSchema = new Schema(
   {
     name: { type: String, required: true, trim: true },
@@ -26,6 +35,9 @@ const ProductSchema = new Schema(
     description: { type: String },
     highlights: [{ type: String, trim: true }],
     specifications: [SpecificationSchema],
+    /** Per-product expandable info (delivery/payment/etc). Falls back to the
+     *  site-wide defaults in SiteContent when empty. */
+    productInfo: [ProductInfoSchema],
     categoryId: { type: Schema.Types.ObjectId, ref: 'Category', required: true, index: true },
     brand: { type: String, trim: true },
     images: [{ type: String }],
