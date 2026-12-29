@@ -5,6 +5,7 @@ const { OrdersModule } = require('../orders/orders.module');
 const { UsersModule } = require('../users/users.module');
 const { CouponsModule } = require('../coupons/coupons.module');
 const { ReviewsModule } = require('../reviews/reviews.module');
+const { SiteContentModule } = require('../site-content/site-content.module');
 
 const { AdminDashboardController } = require('./admin-dashboard.controller');
 const { AdminProductsController } = require('./admin-products.controller');
@@ -13,6 +14,7 @@ const { AdminOrdersController } = require('./admin-orders.controller');
 const { AdminCustomersController } = require('./admin-customers.controller');
 const { AdminCouponsController } = require('./admin-coupons.controller');
 const { AdminReviewsController } = require('./admin-reviews.controller');
+const { AdminSiteContentController } = require('./admin-site-content.controller');
 const { AdminDashboardService } = require('./admin-dashboard.service');
 
 @Module({
@@ -23,6 +25,7 @@ const { AdminDashboardService } = require('./admin-dashboard.service');
     UsersModule,
     CouponsModule,
     ReviewsModule,
+    SiteContentModule,
   ],
   controllers: [
     AdminDashboardController,
@@ -32,6 +35,7 @@ const { AdminDashboardService } = require('./admin-dashboard.service');
     AdminCustomersController,
     AdminCouponsController,
     AdminReviewsController,
+    AdminSiteContentController,
   ],
   providers: [AdminDashboardService],
 })

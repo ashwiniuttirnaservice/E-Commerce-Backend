@@ -1,4 +1,4 @@
-const { Injectable, BadRequestException, InternalServerErrorException } = require('@nestjs/common');
+const { Injectable, BadRequestException, InternalServerErrorException, BadGatewayException } = require('@nestjs/common');
 const { uploadToAws } = require('./aws-upload.util');
 
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -20,7 +20,12 @@ class UploadsService {
     this.validate(file);
 
     const fileName = `${folderName}_${Date.now()}_${Math.round(Math.random() * 1e6)}`;
-    const uploaded = await uploadToAws({ file, fileName, folderName });
+    let uploaded;
+    try {
+      uploaded = await uploadToAws({ file, fileName, folderName });
+    } catch {
+      throw new BadGatewayException('Image upload failed. Please try again.');
+    }
     const url = uploaded?.cdnUrl || uploaded?.fullS3URL;
 
     if (!url) {

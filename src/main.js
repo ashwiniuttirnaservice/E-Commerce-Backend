@@ -4,12 +4,14 @@ require("reflect-metadata");
 const { NestFactory } = require("@nestjs/core");
 const cookieParser = require("cookie-parser");
 const { AppModule } = require("./app.module");
+const { MongoExceptionFilter } = require("./common/mongo-exception.filter");
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   app.use(cookieParser());
   app.setGlobalPrefix("api");
+  app.useGlobalFilters(new MongoExceptionFilter());
   app.enableCors({
     origin: process.env.CORS_ORIGIN || "http://localhost:3001",
     credentials: true,

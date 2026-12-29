@@ -10,6 +10,11 @@ class CouponsController {
     this.couponsService = couponsService;
   }
 
+  @Get('active')
+  listActive() {
+    return this.couponsService.listActive();
+  }
+
   @Post('validate')
   async validate(@Body() body) {
     if (!body || typeof body.subtotal !== 'number') {
