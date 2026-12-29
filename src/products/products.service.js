@@ -7,6 +7,7 @@ const EDITABLE_FIELDS = [
   'description',
   'highlights',
   'specifications',
+  'productInfo',
   'categoryId',
   'brand',
   'images',
