@@ -1,4 +1,12 @@
-const { Controller, Get, Patch, Body, UseGuards, Inject } = require('@nestjs/common');
+const {
+  Controller,
+  Get,
+  Patch,
+  Body,
+  UseGuards,
+  Inject,
+  BadRequestException,
+} = require('@nestjs/common');
 const { JwtAuthGuard } = require('../common/jwt-auth.guard');
 const { CurrentUser } = require('../common/current-user.decorator');
 const { UsersService } = require('./users.service');
@@ -21,6 +29,15 @@ class UsersController {
   async updateMe(@CurrentUser() user, @Body() body) {
     const updated = await this.usersService.updateProfile(user.sub, body);
     return { id: updated._id, name: updated.name, phone: updated.phone };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('me/password')
+  async changePassword(@CurrentUser() user, @Body() body) {
+    if (!body || !body.currentPassword || !body.newPassword) {
+      throw new BadRequestException('currentPassword and newPassword are required');
+    }
+    return this.usersService.changePassword(user.sub, body.currentPassword, body.newPassword);
   }
 }
 

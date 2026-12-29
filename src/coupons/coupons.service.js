@@ -11,6 +11,20 @@ class CouponsService {
     return this.couponModel.find().sort({ createdAt: -1 });
   }
 
+  /** Coupons a customer can currently use, for display at checkout. */
+  listActive() {
+    const now = new Date();
+    return this.couponModel
+      .find({
+        status: 'active',
+        startDate: { $lte: now },
+        endDate: { $gte: now },
+        $or: [{ usageLimit: 0 }, { $expr: { $lt: ['$usedCount', '$usageLimit'] } }],
+      })
+      .select('code discountType discountValue minOrderAmount endDate')
+      .sort({ createdAt: -1 });
+  }
+
   create(data) {
     return this.couponModel.create(data);
   }
