@@ -15,7 +15,7 @@ async function bootstrap() {
   app.setGlobalPrefix("api");
   app.useGlobalFilters(new MongoExceptionFilter());
   app.enableCors({
-    origin: process.env.CORS_ORIGIN || "http://localhost:3001",
+    origin: process.env.CORS_ORIGIN || "https://shreekalatrading.com",
     credentials: true,
   });
 
